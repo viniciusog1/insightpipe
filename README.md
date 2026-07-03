@@ -1,5 +1,7 @@
 # InsightPipe
 
+[![CI](https://github.com/viniciusog1/insightpipe/actions/workflows/ci.yml/badge.svg)](https://github.com/viniciusog1/insightpipe/actions/workflows/ci.yml)
+
 End-to-end ML pipeline in production style: automated data collection → storage → model training → prediction serving → observability. Built on real data from the Brazilian power grid.
 
 **Domain:** hourly electricity load of Brazil's four interconnected subsystems (N, NE, S, SE/CO), from the [ONS open data portal](https://dados.ons.org.br/dataset/curva-carga) (CC-BY). **ML goal (upcoming phases):** forecast the next 24 hours of hourly load per subsystem.
