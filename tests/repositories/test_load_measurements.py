@@ -1,6 +1,6 @@
 """LoadMeasurementRepository: idempotent bulk upsert + freshness, against real Postgres."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from sqlalchemy import func, select
@@ -80,3 +80,25 @@ async def test_upsert_empty_list_is_noop(
     async with session_factory() as session:
         repo = LoadMeasurementRepository(session)
         assert await repo.upsert_many([]) == 0
+
+
+async def test_upsert_handles_more_rows_than_asyncpg_param_limit(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> None:
+    # 3 params/row and asyncpg caps at 32767 params: >10922 rows must be chunked.
+    records = [
+        LoadRecord(
+            subsystem="SE",
+            measured_at=datetime(2020, 1, 1, tzinfo=UTC) + timedelta(hours=i),
+            load_mwmed=Decimal("1.0"),
+        )
+        for i in range(11000)
+    ]
+
+    async with session_factory() as session:
+        repo = LoadMeasurementRepository(session)
+        upserted = await repo.upsert_many(records)
+        await session.commit()
+
+    assert upserted == 11000
+    assert await _count(session_factory) == 11000
