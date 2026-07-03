@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+dist/
+
+# Env
+.env
+
+# Tooling caches
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Data / models (never commit raw data or artifacts)
+data/
+models/*.joblib
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
