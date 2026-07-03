@@ -15,6 +15,11 @@ TEST_DATABASE_URL = os.environ.get(
 
 
 @pytest.fixture
+def test_database_url() -> str:
+    return TEST_DATABASE_URL
+
+
+@pytest.fixture
 async def engine() -> AsyncIterator[AsyncEngine]:
     engine = create_engine(TEST_DATABASE_URL)
     async with engine.begin() as conn:

@@ -1,0 +1,31 @@
+from fastapi import APIRouter, Query
+from sqlalchemy import text
+
+from insightpipe.api.deps import SessionDep
+from insightpipe.api.schemas import HealthResponse, IngestionRunOut, IngestionStatusResponse
+from insightpipe.repositories.ingestion_runs import IngestionRunRepository
+from insightpipe.repositories.load_measurements import LoadMeasurementRepository
+
+router = APIRouter()
+
+
+@router.get("/health")
+async def health(session: SessionDep) -> HealthResponse:
+    await session.execute(text("SELECT 1"))
+    return HealthResponse(status="ok", database=True)
+
+
+@router.get("/ingestion/status")
+async def ingestion_status(session: SessionDep) -> IngestionStatusResponse:
+    runs = await IngestionRunRepository(session).list_recent(limit=1)
+    freshness = await LoadMeasurementRepository(session).latest_measured_at()
+    last_run = IngestionRunOut.model_validate(runs[0]) if runs else None
+    return IngestionStatusResponse(last_run=last_run, freshness=freshness)
+
+
+@router.get("/ingestion/runs")
+async def ingestion_runs(
+    session: SessionDep, limit: int = Query(default=20, ge=1, le=100)
+) -> list[IngestionRunOut]:
+    runs = await IngestionRunRepository(session).list_recent(limit=limit)
+    return [IngestionRunOut.model_validate(run) for run in runs]
