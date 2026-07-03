@@ -9,6 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from insightpipe.ingestion.parser import LoadRecord
 from insightpipe.models import LoadMeasurement
 
+# asyncpg caps a statement at 32767 bind parameters; 3 params per row.
+_CHUNK_SIZE = 5000
+
 
 class LoadMeasurementRepository:
     def __init__(self, session: AsyncSession) -> None:
@@ -16,9 +19,12 @@ class LoadMeasurementRepository:
 
     async def upsert_many(self, records: Sequence[LoadRecord]) -> int:
         """Insert records, updating load on (subsystem, measured_at) conflict."""
-        if not records:
-            return 0
+        total = 0
+        for start in range(0, len(records), _CHUNK_SIZE):
+            total += await self._upsert_chunk(records[start : start + _CHUNK_SIZE])
+        return total
 
+    async def _upsert_chunk(self, records: Sequence[LoadRecord]) -> int:
         stmt = insert(LoadMeasurement).values(
             [
                 {
