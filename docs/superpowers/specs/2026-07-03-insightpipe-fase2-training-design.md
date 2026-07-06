@@ -20,7 +20,8 @@ Fase 1 entregou ingestão + armazenamento: ~192k medições horárias de carga (
 - Reindex para grade horária completa; gaps ≤3h interpolados linearmente; gaps maiores permanecem NaN (janelas afetadas são descartadas na montagem de features).
 
 ### `features.py` — funções puras DataFrame → DataFrame
-- **Lags:** 24h, 48h, 168h. **Rolling:** média e desvio de 24h e 168h (calculados só com passado — `shift(1)` antes do rolling, sem vazamento).
+- **Lags:** 0–23h (recentes) + 24h, 48h, 168h. **Rolling:** média e desvio de 24h e 168h (calculados só com passado — `shift(1)` antes do rolling, sem vazamento).
+  - *Revisado durante a implementação:* com lags só de 24h+, S e SE perdiam para o baseline naive — o preditor naive de `t+h` é `load(t+h-24)`, que corresponde aos lags 23..0. Com lags 0–23 cada saída do Ridge multi-output pode replicar e superar o naive; resultado: 4/4 subsistemas batem o baseline.
 - **Calendário em hora local (America/Sao_Paulo):** hora como sin/cos, dia-da-semana, mês, flag de feriado nacional (`holidays.Brazil()`). Consumo segue o relógio local; conversão UTC→local só para gerar essas colunas.
 - **Alvo:** `make_targets(df) -> DataFrame` com 24 colunas (`t_plus_1`…`t_plus_24`).
 - `build_matrix(df) -> tuple[X, Y]`: alinha features e alvos, dropna. Determinístico e testável com séries sintéticas.

@@ -17,7 +17,7 @@ htmlcov/
 
 # Data / models (never commit raw data or artifacts)
 data/
-models/*.joblib
+models/
 
 # OS / editor
 .DS_Store
