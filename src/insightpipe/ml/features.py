@@ -6,7 +6,7 @@ import holidays
 import numpy as np
 import pandas as pd
 
-LAGS = (24, 48, 168)
+LAGS = (*range(24), 24, 48, 168)
 ROLLING_WINDOWS = (24, 168)
 HORIZONS = tuple(range(1, 25))
 
