@@ -11,12 +11,19 @@ ONS open data (CKAN/S3) ──httpx──▶ Ingestion ──▶ Postgres ──
                                    (ARQ cron)                  [Fase 2]             [Fase 3]     [Fase 4]
 ```
 
-## Status: Fase 1 — ingestion + storage ✅
+## Status: Fase 2 — feature engineering + offline training ✅
 
-- **Scheduled ingestion**: ARQ cron re-ingests the current year after both daily ONS publication windows; revisions are absorbed by idempotent bulk upsert (`ON CONFLICT`, chunked for asyncpg's parameter limit).
-- **Historical backfill**: `python -m insightpipe.ingestion.backfill --from-year 2021` — ~190k hourly measurements ingested for training.
-- **Auditability**: every run recorded in `ingestion_runs` (trigger, period, row count, error).
-- **API**: `GET /health`, `GET /ingestion/status` (last run + per-subsystem data freshness), `GET /ingestion/runs`.
+- **Fase 1 — ingestion + storage** ✅: scheduled ARQ cron ingestion (idempotent chunked upsert absorbing ONS revisions), historical backfill (~190k hourly measurements), run auditing in `ingestion_runs`, status API (`/health`, `/ingestion/status`, `/ingestion/runs`).
+- **Fase 2 — training** ✅: leak-free feature engineering (recent + seasonal lags, past-only rolling stats, local-time calendar + BR holidays), one multi-output Ridge per subsystem predicting the full next-24h curve, temporal train/test split, versioned `.joblib` artifacts registered in `model_versions` (metrics, data window, SHA-256, active flag).
+- **Model beats the seasonal-naive baseline in all four subsystems** (test = last 8 weeks of real data):
+
+| Subsystem | MAE (MW) | Naive MAE | MAPE |
+|---|---|---|---|
+| N | 282 | 369 | 3.4% |
+| NE | 472 | 648 | 3.8% |
+| S | 919 | 1283 | 7.4% |
+| SE/CO | 1783 | 2482 | 4.5% |
+
 - **Quality gates**: pytest (unit + integration against real Postgres), ruff, mypy strict, GitHub Actions.
 
 ## Stack
@@ -31,6 +38,7 @@ cp .env.example .env
 uv sync
 uv run alembic upgrade head
 uv run python -m insightpipe.ingestion.backfill --from-year 2024   # real ONS data
+uv run python -m insightpipe.ml.train_cli --subsystem all          # train + register models
 uv run uvicorn insightpipe.api.app:app --reload                    # http://localhost:8000/docs
 uv run arq insightpipe.worker.settings.WorkerSettings              # scheduled ingestion
 ```
@@ -51,6 +59,7 @@ src/insightpipe/
 ├── models/        # LoadMeasurement (unique subsystem+measured_at), IngestionRun
 ├── repositories/  # chunked bulk upsert, freshness query, run lifecycle
 ├── ingestion/     # ONSClient (CKAN discovery + CSV download) → parser → service
+├── ml/            # dataset loading, feature engineering, training + registry CLI
 ├── api/           # FastAPI app factory, routes, schemas
 └── worker/        # ARQ settings + daily cron task
 ```
@@ -59,7 +68,7 @@ Timestamps are published by ONS in naive Brasília time; the parser converts the
 
 ## Roadmap
 
-- **Fase 2** — feature engineering + offline training (scikit-learn, versioned artifacts)
+- ~~**Fase 2** — feature engineering + offline training~~ ✅
 - **Fase 3** — prediction serving (`POST /predict`)
 - **Fase 4** — async retraining, model registry, drift monitoring (Prometheus/Grafana)
 - **Fase 5** — cloud deploy
