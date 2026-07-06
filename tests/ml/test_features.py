@@ -21,6 +21,9 @@ def _series(hours: int = 400, start: str = "2026-01-01") -> pd.DataFrame:
 def test_lag_features_shift_backwards() -> None:
     df = add_lag_features(_series())
 
+    assert df["lag_0h"].iloc[5] == df["load_mwmed"].iloc[5]
+    assert df["lag_1h"].iloc[5] == df["load_mwmed"].iloc[4]
+    assert df["lag_23h"].iloc[23] == df["load_mwmed"].iloc[0]
     assert df["lag_24h"].iloc[24] == df["load_mwmed"].iloc[0]
     assert df["lag_168h"].iloc[168] == df["load_mwmed"].iloc[0]
     assert np.isnan(df["lag_24h"].iloc[0])
