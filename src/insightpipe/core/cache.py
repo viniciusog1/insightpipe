@@ -23,11 +23,19 @@ class PredictionCache:
             return None
         if raw is None:
             return None
-        result: dict[str, Any] = json.loads(raw)
-        return result
+        try:
+            value = json.loads(raw)
+        except json.JSONDecodeError:
+            logger.warning("corrupt prediction cache entry at %s, treating as miss", key)
+            return None
+        if not isinstance(value, dict):
+            logger.warning("non-dict prediction cache entry at %s, treating as miss", key)
+            return None
+        return value
 
     async def set(self, key: str, value: dict[str, Any], ttl: int = DEFAULT_TTL_SECONDS) -> None:
+        payload = json.dumps(value)  # serialization errors are bugs: let them raise
         try:
-            await self._redis.set(key, json.dumps(value), ex=ttl)
+            await self._redis.set(key, payload, ex=ttl)
         except Exception:
             logger.warning("prediction cache unavailable on set(%s)", key, exc_info=True)

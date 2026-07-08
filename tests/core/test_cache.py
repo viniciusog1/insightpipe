@@ -1,5 +1,6 @@
 """PredictionCache: JSON roundtrip, TTL, graceful degradation when Redis is down."""
 
+import pytest
 from redis.asyncio import Redis
 
 from insightpipe.core.cache import PredictionCache
@@ -28,3 +29,24 @@ async def test_degrades_gracefully_when_redis_unavailable() -> None:
     assert await cache.get("k") is None  # no exception
     await cache.set("k", {"a": 1})  # no exception
     await dead.aclose()
+
+
+async def test_corrupt_entry_is_treated_as_miss(redis_client: Redis) -> None:
+    await redis_client.set("pred:SE:v1:corrupt", "{not json")
+    cache = PredictionCache(redis_client)
+
+    assert await cache.get("pred:SE:v1:corrupt") is None
+
+
+async def test_non_dict_entry_is_treated_as_miss(redis_client: Redis) -> None:
+    await redis_client.set("pred:SE:v1:list", "[1, 2]")
+    cache = PredictionCache(redis_client)
+
+    assert await cache.get("pred:SE:v1:list") is None
+
+
+async def test_unserializable_value_raises_programming_error(redis_client: Redis) -> None:
+    cache = PredictionCache(redis_client)
+
+    with pytest.raises(TypeError):
+        await cache.set("k", {"bad": object()})
