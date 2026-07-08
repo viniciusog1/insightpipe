@@ -85,7 +85,7 @@ class Predictor:
 
         start = datetime.now(UTC) - timedelta(days=LOOKBACK_DAYS)
         df = await load_series(self._session_factory, subsystem, start=start)
-        x = build_features(df) if not df.empty else df
+        x = build_features(df)  # safe on empty input; returns empty frame
         if x.empty:
             raise NoDataError(f"no usable data for subsystem {subsystem}")
 

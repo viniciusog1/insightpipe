@@ -64,3 +64,15 @@ async def test_raises_no_data_when_series_empty(
 
     with pytest.raises(NoDataError, match="SE"):
         await predictor.predict("SE")
+
+
+async def test_raises_no_data_when_history_too_short_for_features(
+    session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    # non-empty series, but < 169h of history: every feature row has NaN lags
+    await _seed_recent(session_factory, hours=48)
+    await _register_artifact(session_factory, tmp_path)
+    predictor = Predictor(session_factory)
+
+    with pytest.raises(NoDataError, match="SE"):
+        await predictor.predict("SE")
