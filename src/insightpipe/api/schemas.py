@@ -1,8 +1,11 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
 from insightpipe.models import IngestionStatus, IngestionTrigger
+
+Subsystem = Literal["N", "NE", "S", "SE"]
 
 
 class HealthResponse(BaseModel):
@@ -27,3 +30,22 @@ class IngestionRunOut(BaseModel):
 class IngestionStatusResponse(BaseModel):
     last_run: IngestionRunOut | None
     freshness: dict[str, datetime]
+
+
+class PredictRequest(BaseModel):
+    subsystem: Subsystem
+
+
+class PredictionPoint(BaseModel):
+    timestamp: datetime
+    load_mwmed: float
+
+
+class PredictResponse(BaseModel):
+    subsystem: str
+    model_version: int
+    base_time: datetime
+    data_lag_hours: int
+    generated_at: datetime
+    cached: bool
+    predictions: list[PredictionPoint]
