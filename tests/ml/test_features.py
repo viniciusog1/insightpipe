@@ -8,6 +8,7 @@ from insightpipe.ml.features import (
     add_calendar_features,
     add_lag_features,
     add_rolling_features,
+    build_features,
     build_matrix,
     make_targets,
 )
@@ -65,3 +66,16 @@ def test_build_matrix_aligns_and_drops_nan() -> None:
     assert not y.isna().any().any()
     # earliest usable row needs 168h of history + rolling window
     assert x.index[0] >= pd.Timestamp("2026-01-08", tz="UTC")
+
+
+def test_build_features_keeps_rows_without_future_targets() -> None:
+    df = _series()  # 400h
+    x = build_features(df)
+
+    # build_matrix loses the last 24 rows (NaN targets); build_features must not.
+    assert x.index[-1] == df.index[-1]
+    assert list(x.columns) == list(FEATURE_COLUMNS)
+    assert not x.isna().any().any()
+
+    x_m, _y_m = build_matrix(df)
+    assert x_m.index[-1] == df.index[-1 - 24]  # unchanged training behavior
