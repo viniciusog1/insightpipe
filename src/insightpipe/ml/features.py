@@ -71,5 +71,7 @@ def build_matrix(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     x = build_features(df)
     y = make_targets(df)[list(TARGET_COLUMNS)]
     y = y.dropna()
+    # intersection only preserves chronological order when both inputs are monotonic;
+    # both derive from the same time-sorted df, so that holds (asserted in tests).
     valid = x.index.intersection(y.index)
     return x.loc[valid], y.loc[valid]

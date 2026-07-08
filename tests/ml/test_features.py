@@ -66,6 +66,9 @@ def test_build_matrix_aligns_and_drops_nan() -> None:
     assert not y.isna().any().any()
     # earliest usable row needs 168h of history + rolling window
     assert x.index[0] >= pd.Timestamp("2026-01-08", tz="UTC")
+    # temporal split downstream relies on chronological row order
+    assert x.index.is_monotonic_increasing
+    assert x.index.equals(y.index)
 
 
 def test_build_features_keeps_rows_without_future_targets() -> None:
