@@ -101,3 +101,14 @@ async def test_sha_mismatch_raises_integrity_error(
 
     with pytest.raises(ArtifactIntegrityError, match="SE"):
         await predictor.get_active_pipeline("SE")
+
+
+async def test_missing_artifact_raises_integrity_error(
+    session_factory: async_sessionmaker[AsyncSession], tmp_path: Path
+) -> None:
+    artifact = await _register_artifact(session_factory, tmp_path)
+    artifact.unlink()
+    predictor = Predictor(session_factory)
+
+    with pytest.raises(ArtifactIntegrityError, match="missing or unreadable"):
+        await predictor.get_active_pipeline("SE")

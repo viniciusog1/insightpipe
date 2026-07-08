@@ -43,8 +43,20 @@ class Predictor:
         if cached is not None and cached[0] == model.version:
             return cached
 
-        data = Path(model.artifact_path).read_bytes()  # noqa: ASYNC240 (small artifact, offline-style load)
+        try:
+            data = Path(model.artifact_path).read_bytes()  # noqa: ASYNC240 (small artifact, offline-style load)
+        except OSError as exc:
+            logger.error("cannot read artifact for %s v%d: %s", subsystem, model.version, exc)
+            raise ArtifactIntegrityError(
+                f"artifact missing or unreadable for {subsystem} v{model.version}"
+            ) from exc
         if hashlib.sha256(data).hexdigest() != model.artifact_sha256:
+            logger.error(
+                "artifact SHA-256 mismatch for %s v%d at %s",
+                subsystem,
+                model.version,
+                model.artifact_path,
+            )
             raise ArtifactIntegrityError(
                 f"artifact SHA-256 mismatch for {subsystem} v{model.version}"
             )
