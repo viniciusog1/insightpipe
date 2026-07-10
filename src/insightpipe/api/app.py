@@ -37,11 +37,19 @@ def create_app(database_url: str | None = None, redis_url: str | None = None) ->
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
         start = time.perf_counter()
-        response = await call_next(request)
-        request.app.state.metrics.request_duration.labels(
-            method=request.method, path=request.url.path, status=str(response.status_code)
-        ).observe(time.perf_counter() - start)
-        return response
+        status = "500"  # observed even when call_next raises (uncaught bug path)
+        try:
+            response = await call_next(request)
+            status = str(response.status_code)
+            return response
+        finally:
+            # route template, not raw path: /models/{subsystem}/promote/{version}
+            # would otherwise mint one label per URL (unbounded cardinality)
+            route = request.scope.get("route")
+            path = getattr(route, "path", request.url.path)
+            request.app.state.metrics.request_duration.labels(
+                method=request.method, path=path, status=status
+            ).observe(time.perf_counter() - start)
 
     return app
 
