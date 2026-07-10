@@ -112,3 +112,18 @@ async def test_no_data_is_404(
 
     assert response.status_code == 404
     assert "no data" in response.json()["detail"]
+
+
+async def test_short_history_is_404_no_usable_data(
+    api_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+) -> None:
+    # data exists (freshness ok) but < 169h of history: features empty -> NoDataError branch
+    await _seed_recent(session_factory, hours=48)
+    await _register_artifact(session_factory, tmp_path)
+
+    response = await api_client.post("/predict", json={"subsystem": "SE"})
+
+    assert response.status_code == 404
+    assert "no usable data" in response.json()["detail"]

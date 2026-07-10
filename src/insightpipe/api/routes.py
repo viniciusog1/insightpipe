@@ -1,20 +1,15 @@
-from datetime import UTC, datetime, timedelta
-
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from insightpipe.api.deps import SessionDep
+from insightpipe.api.deps import PredictionServiceDep, SessionDep
 from insightpipe.api.schemas import (
     HealthResponse,
     IngestionRunOut,
     IngestionStatusResponse,
-    PredictionPoint,
     PredictRequest,
     PredictResponse,
 )
-from insightpipe.core.cache import PredictionCache
-from insightpipe.ml.predictor import ModelNotAvailableError, NoDataError, Predictor
+from insightpipe.ml.predictor import ModelNotAvailableError, NoDataError
 from insightpipe.repositories.ingestion_runs import IngestionRunRepository
 from insightpipe.repositories.load_measurements import LoadMeasurementRepository
 
@@ -44,46 +39,10 @@ async def ingestion_runs(
 
 
 @router.post("/predict")
-async def predict(body: PredictRequest, request: Request) -> PredictResponse:
-    predictor: Predictor = request.app.state.predictor
-    cache: PredictionCache = request.app.state.prediction_cache
-    session_factory: async_sessionmaker[AsyncSession] = request.app.state.session_factory
-
+async def predict(body: PredictRequest, service: PredictionServiceDep) -> PredictResponse:
     try:
-        version, _ = await predictor.get_active_pipeline(body.subsystem)
+        return await service.predict(body.subsystem)
     except ModelNotAvailableError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    async with session_factory() as session:
-        freshness = await LoadMeasurementRepository(session).latest_measured_at()
-    latest = freshness.get(body.subsystem)
-    if latest is None:
-        raise HTTPException(status_code=404, detail=f"no data for subsystem {body.subsystem}")
-
-    key = f"pred:{body.subsystem}:v{version}:{latest.isoformat()}"
-    if (hit := await cache.get(key)) is not None:
-        return PredictResponse(**{**hit, "cached": True})
-
-    try:
-        result = await predictor.predict(body.subsystem)
     except NoDataError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-
-    now = datetime.now(UTC)
-    response = PredictResponse(
-        subsystem=result.subsystem,
-        model_version=result.model_version,
-        base_time=result.base_time,
-        data_lag_hours=int((now - result.base_time).total_seconds() // 3600),
-        generated_at=now,
-        cached=False,
-        predictions=[
-            PredictionPoint(
-                timestamp=result.base_time + timedelta(hours=h + 1),
-                load_mwmed=round(value, 3),
-            )
-            for h, value in enumerate(result.values)
-        ],
-    )
-    await cache.set(key, response.model_dump(mode="json"))
-    return response

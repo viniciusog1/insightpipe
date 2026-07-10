@@ -82,7 +82,11 @@ class Predictor:
 
     async def predict(self, subsystem: str) -> PredictionResult:
         version, pipeline = await self.get_active_pipeline(subsystem)
+        return await self.predict_with(subsystem, version=version, pipeline=pipeline)
 
+    async def predict_with(
+        self, subsystem: str, *, version: int, pipeline: Any
+    ) -> PredictionResult:
         start = datetime.now(UTC) - timedelta(days=LOOKBACK_DAYS)
         df = await load_series(self._session_factory, subsystem, start=start)
         x = build_features(df)  # safe on empty input; returns empty frame
