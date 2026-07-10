@@ -1,33 +1,13 @@
 """Contract tests for POST /predict against real Postgres + Redis."""
 
-from collections.abc import AsyncIterator
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
-import pytest
-from asgi_lifespan import LifespanManager
-from redis.asyncio import Redis
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from insightpipe.api.app import create_app
-from tests.conftest import TEST_REDIS_URL
 from tests.ml.test_predictor_loading import _register_artifact
 from tests.ml.test_predictor_predict import _seed_recent
-
-
-@pytest.fixture
-async def api_client(
-    engine: AsyncEngine, test_database_url: str, redis_client: Redis
-) -> AsyncIterator[httpx.AsyncClient]:
-    app = create_app(database_url=test_database_url, redis_url=TEST_REDIS_URL)
-    async with (
-        LifespanManager(app) as manager,
-        httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=manager.app), base_url="http://test"
-        ) as client,
-    ):
-        yield client
 
 
 async def test_predict_returns_24_points_with_metadata(

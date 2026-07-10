@@ -15,9 +15,10 @@ dist/
 .coverage
 htmlcov/
 
-# Data / models (never commit raw data or artifacts)
-data/
-models/
+# Data / models (never commit raw data or artifacts; anchored so it
+# never matches src/insightpipe/models/)
+/data/
+/models/
 
 # OS / editor
 .DS_Store

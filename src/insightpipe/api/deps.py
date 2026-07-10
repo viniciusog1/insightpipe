@@ -5,6 +5,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from insightpipe.api.prediction_service import PredictionService
+from insightpipe.core.metrics import AppMetrics
 
 
 def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
@@ -22,11 +23,20 @@ async def get_session(
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
+def get_metrics(request: Request) -> AppMetrics:
+    metrics: AppMetrics = request.app.state.metrics
+    return metrics
+
+
+MetricsDep = Annotated[AppMetrics, Depends(get_metrics)]
+
+
 def get_prediction_service(request: Request) -> PredictionService:
     return PredictionService(
         predictor=request.app.state.predictor,
         cache=request.app.state.prediction_cache,
         session_factory=request.app.state.session_factory,
+        metrics=request.app.state.metrics,
     )
 
 

@@ -1,0 +1,112 @@
+{
+  "uid": "insightpipe-main",
+  "title": "InsightPipe — ML Observability",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "30s",
+  "time": { "from": "now-14d", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Carga real — SE/CO (14 dias)",
+      "datasource": { "type": "postgres", "uid": "insightpipe-pg" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT measured_at AS \"time\", load_mwmed AS \"real\" FROM load_measurements WHERE subsystem='SE' AND measured_at > now() - interval '14 days' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "MAE realizado por subsistema (60 dias)",
+      "datasource": { "type": "postgres", "uid": "insightpipe-pg" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "time_series",
+          "rawSql": "SELECT target_date AS \"time\", subsystem AS metric, mae FROM model_evaluations WHERE target_date > now() - interval '60 days' ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Avaliações recentes (drift flags)",
+      "datasource": { "type": "postgres", "uid": "insightpipe-pg" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "refId": "A",
+          "format": "table",
+          "rawSql": "SELECT target_date, subsystem, model_version, mae, baseline_mae, is_drift FROM model_evaluations ORDER BY target_date DESC, subsystem LIMIT 20"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Latência /predict p95 (5m)",
+      "datasource": { "type": "prometheus", "uid": "insightpipe-prom" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{path=\"/predict\"}[5m])) by (le))"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Predições por subsistema/cache (rate 5m)",
+      "datasource": { "type": "prometheus", "uid": "insightpipe-prom" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(predictions_total[5m])) by (subsystem, cache)",
+          "legendFormat": "{{subsystem}} {{cache}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Freshness do dado (horas)",
+      "datasource": { "type": "prometheus", "uid": "insightpipe-prom" },
+      "gridPos": { "h": 8, "w": 6, "x": 12, "y": 16 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "data_freshness_hours",
+          "legendFormat": "{{subsystem}}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Versão ativa / drift",
+      "datasource": { "type": "prometheus", "uid": "insightpipe-prom" },
+      "gridPos": { "h": 8, "w": 6, "x": 18, "y": 16 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "model_active_version",
+          "legendFormat": "v {{subsystem}}"
+        },
+        {
+          "refId": "B",
+          "expr": "model_drift",
+          "legendFormat": "drift {{subsystem}}"
+        }
+      ]
+    }
+  ]
+}
