@@ -85,6 +85,7 @@ async def train_subsystem(
     *,
     models_dir: Path = Path("models"),
     test_weeks: int = TEST_WEEKS_DEFAULT,
+    activate: bool = True,
 ) -> TrainOutcome:
     df = await load_series(session_factory, subsystem)
     if len(df) < MIN_WEEKS_OF_DATA * 7 * 24:
@@ -117,6 +118,7 @@ async def train_subsystem(
             metrics={"mae_per_horizon": metrics["mae_per_horizon"]},
             artifact_path=str(artifact_path),
             artifact_sha256=sha256,
+            activate=activate,
         )
 
     outcome = TrainOutcome(
