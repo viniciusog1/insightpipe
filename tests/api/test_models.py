@@ -54,3 +54,16 @@ async def test_promote_unknown_version_is_404(
     response = await api_client.post("/models/SE/promote/99")
 
     assert response.status_code == 404
+
+
+async def test_promote_active_version_is_idempotent_200(
+    api_client: httpx.AsyncClient,
+    session_factory: async_sessionmaker[AsyncSession],
+    tmp_path: Path,
+) -> None:
+    await _register_artifact(session_factory, tmp_path)  # v1 active
+
+    response = await api_client.post("/models/SE/promote/1")
+
+    assert response.status_code == 200
+    assert response.json()["is_active"] is True
