@@ -1,3 +1,4 @@
+from datetime import UTC
 from typing import Any, ClassVar
 
 import httpx
@@ -42,3 +43,5 @@ class WorkerSettings:
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    # cron hours above are UTC; without this arq uses the host's ambient timezone
+    timezone = UTC

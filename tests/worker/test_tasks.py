@@ -37,5 +37,17 @@ async def test_evaluate_models_delegates_with_settings_drift_factor() -> None:
 
 
 def test_worker_schedules_three_cron_jobs() -> None:
-    names = {job.coroutine.__name__ for job in WorkerSettings.cron_jobs}
-    assert names == {"ingest_latest", "retrain_models", "evaluate_models"}
+    jobs = {job.coroutine.__name__: job for job in WorkerSettings.cron_jobs}
+    assert set(jobs) == {"ingest_latest", "retrain_models", "evaluate_models"}
+
+    assert jobs["ingest_latest"].hour == {16, 23}
+    assert jobs["ingest_latest"].weekday is None  # daily
+    assert (jobs["retrain_models"].weekday, jobs["retrain_models"].hour) == (6, 6)  # sunday
+    assert (jobs["evaluate_models"].hour, jobs["evaluate_models"].minute) == (23, 30)
+    assert jobs["evaluate_models"].weekday is None  # daily
+
+
+def test_worker_pins_utc_timezone() -> None:
+    from datetime import UTC
+
+    assert WorkerSettings.timezone is UTC
