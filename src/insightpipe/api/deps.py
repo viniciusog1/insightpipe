@@ -4,6 +4,8 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from insightpipe.api.prediction_service import PredictionService
+
 
 def get_session_factory(request: Request) -> async_sessionmaker[AsyncSession]:
     factory: async_sessionmaker[AsyncSession] = request.app.state.session_factory
@@ -18,3 +20,14 @@ async def get_session(
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+
+def get_prediction_service(request: Request) -> PredictionService:
+    return PredictionService(
+        predictor=request.app.state.predictor,
+        cache=request.app.state.prediction_cache,
+        session_factory=request.app.state.session_factory,
+    )
+
+
+PredictionServiceDep = Annotated[PredictionService, Depends(get_prediction_service)]

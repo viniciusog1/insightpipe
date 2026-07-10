@@ -1,8 +1,15 @@
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import text
 
-from insightpipe.api.deps import SessionDep
-from insightpipe.api.schemas import HealthResponse, IngestionRunOut, IngestionStatusResponse
+from insightpipe.api.deps import PredictionServiceDep, SessionDep
+from insightpipe.api.schemas import (
+    HealthResponse,
+    IngestionRunOut,
+    IngestionStatusResponse,
+    PredictRequest,
+    PredictResponse,
+)
+from insightpipe.ml.predictor import ModelNotAvailableError, NoDataError
 from insightpipe.repositories.ingestion_runs import IngestionRunRepository
 from insightpipe.repositories.load_measurements import LoadMeasurementRepository
 
@@ -29,3 +36,13 @@ async def ingestion_runs(
 ) -> list[IngestionRunOut]:
     runs = await IngestionRunRepository(session).list_recent(limit=limit)
     return [IngestionRunOut.model_validate(run) for run in runs]
+
+
+@router.post("/predict")
+async def predict(body: PredictRequest, service: PredictionServiceDep) -> PredictResponse:
+    try:
+        return await service.predict(body.subsystem)
+    except ModelNotAvailableError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except NoDataError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

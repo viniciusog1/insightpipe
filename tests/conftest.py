@@ -2,6 +2,7 @@ import os
 from collections.abc import AsyncIterator
 
 import pytest
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from insightpipe.core.db import create_engine, create_session_factory
@@ -12,6 +13,17 @@ TEST_DATABASE_URL = os.environ.get(
     "INSIGHTPIPE_TEST_DATABASE_URL",
     "postgresql+asyncpg://insightpipe:insightpipe@localhost:5433/insightpipe_test",
 )
+
+# Dedicated Redis database (15) so tests never touch the ARQ broker db.
+TEST_REDIS_URL = os.environ.get("INSIGHTPIPE_TEST_REDIS_URL", "redis://localhost:6380/15")
+
+
+@pytest.fixture
+async def redis_client() -> AsyncIterator[Redis]:
+    client = Redis.from_url(TEST_REDIS_URL)
+    await client.flushdb()
+    yield client
+    await client.aclose()
 
 
 @pytest.fixture

@@ -59,10 +59,19 @@ def make_targets(df: pd.DataFrame) -> pd.DataFrame:
     )
 
 
-def build_matrix(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Aligned (X, Y) with all NaN rows dropped."""
+def build_features(df: pd.DataFrame) -> pd.DataFrame:
+    """Feature matrix X for every hour with complete history (no target needed)."""
     features = add_calendar_features(add_rolling_features(add_lag_features(df)))
     x = features[list(FEATURE_COLUMNS)]
+    return x.dropna()
+
+
+def build_matrix(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Aligned (X, Y) with all NaN rows dropped."""
+    x = build_features(df)
     y = make_targets(df)[list(TARGET_COLUMNS)]
-    valid = ~(x.isna().any(axis=1) | y.isna().any(axis=1))
+    y = y.dropna()
+    # intersection only preserves chronological order when both inputs are monotonic;
+    # both derive from the same time-sorted df, so that holds (asserted in tests).
+    valid = x.index.intersection(y.index)
     return x.loc[valid], y.loc[valid]
