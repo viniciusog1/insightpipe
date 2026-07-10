@@ -39,21 +39,21 @@ body:    {"subsystem": "SE"}
 
 ### Montagem de features no serving — `ml/predictor.py`
 - `load_series(session_factory, subsystem, start=agora-15d)` → últimas ~360h (168h de lag + rolling 168 com shift(1) exigem 169h; 15 dias dá folga p/ gaps).
-- Reusa `build_matrix` do treino; **última linha válida de X** é o vetor de entrada; seu índice = `base_time`. Gap recente >3h → base_time recua naturalmente (dropna).
+- *Revisado durante a implementação:* `build_matrix` do treino dropa as últimas 24 linhas (targets futuros = NaN) — serving usaria base_time 24h defasado. Extraído `build_features(df) -> X` (mesmo pipeline de features, sem exigir targets); `build_matrix` passa a reusá-lo (equivalência provada nos testes). **Última linha válida de X** é o vetor de entrada; seu índice = `base_time`. Gap recente >3h → base_time recua naturalmente (dropna).
 - Zero código de feature novo → sem training/serving skew.
 - Menos de 1 linha válida (dados insuficientes) → `NoDataError` → 404.
 
 ### `core/cache.py` — cache Redis
 - Cliente `redis.asyncio` criado no lifespan da app (url de `Settings.redis_url`), fechado no shutdown.
 - `get_cached(key) -> dict | None` / `set_cached(key, value, ttl=3600)`. Valor = JSON da resposta completa.
-- Key: `pred:{subsystem}:v{version}:{base_time_iso}`.
+- Key: *revisado durante a implementação* — `pred:{subsystem}:v{version}:{max(measured_at)_iso}` (freshness via consulta leve `latest_measured_at`, ANTES de carregar série/montar features — o hit economiza o trabalho todo, não só o predict). Determinismo preservado: key muda só com dado novo ou modelo novo; base_time derivado das features pode recuar com gap recente, mas é função determinística do mesmo estado de dados.
 - Redis indisponível → log warning e segue sem cache (predição não pode cair por causa do cache).
 - Resposta marca `cached: true` quando veio do Redis.
 
 ### Rota — `api/routes.py` + `api/schemas.py`
 - `PredictRequest` (Literal), `PredictionPoint`, `PredictResponse`.
 - Fluxo: valida → resolve modelo ativo (versão) → monta base_time via features → checa cache → miss: prediz, salva cache → responde.
-- Dependências: `Predictor` e cliente Redis no `app.state` (mesmo padrão do `session_factory`).
+- Dependências: *revisado durante a implementação* — orquestração extraída para `api/prediction_service.py` (`PredictionService`), injetada na rota via `PredictionServiceDep` (padrão `Depends` de `api/deps.py`); rota fica fina (mapeia exceções de domínio → HTTP). `Predictor.predict_with(version, pipeline)` evita consulta duplicada ao registry.
 
 ## Fluxo
 
