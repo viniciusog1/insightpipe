@@ -77,9 +77,15 @@ class ModelVersionRepository:
             raise ModelVersionNotFoundError(f"no model {subsystem} v{version}")
         if target.is_active:
             return target
+        # version guard makes this order-independent: autoflush of target.is_active
+        # could otherwise let the bulk update re-deactivate the target itself
         await self._session.execute(
             update(ModelVersion)
-            .where(ModelVersion.subsystem == subsystem, ModelVersion.is_active)
+            .where(
+                ModelVersion.subsystem == subsystem,
+                ModelVersion.is_active,
+                ModelVersion.version != version,
+            )
             .values(is_active=False)
         )
         target.is_active = True

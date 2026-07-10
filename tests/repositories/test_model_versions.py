@@ -123,13 +123,20 @@ async def test_promote_is_idempotent_for_active_version(
 ) -> None:
     async with session_factory() as session:
         repo = ModelVersionRepository(session)
-        await _register(repo)
+        await _register(repo)  # v1
+        await _register(repo)  # v2 active
         await session.commit()
 
     async with session_factory() as session:
         repo = ModelVersionRepository(session)
-        promoted = await repo.promote("SE", 1)
+        promoted = await repo.promote("SE", 2)  # already active
+        await session.commit()
         assert promoted.is_active is True
+
+    async with session_factory() as session:
+        versions = await ModelVersionRepository(session).list_versions("SE")
+    # DB state stable: only v2 active, v1 untouched
+    assert [(v.version, v.is_active) for v in versions] == [(2, True), (1, False)]
 
 
 async def test_promote_unknown_version_raises(
