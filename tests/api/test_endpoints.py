@@ -1,33 +1,17 @@
 """Contract tests for the Fase 1 API, against real Postgres."""
 
-from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from decimal import Decimal
 
 import httpx
-import pytest
-from asgi_lifespan import LifespanManager
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from insightpipe.api.app import create_app
 from insightpipe.ingestion.parser import LoadRecord
 from insightpipe.models import IngestionTrigger
 from insightpipe.repositories.ingestion_runs import IngestionRunRepository
 from insightpipe.repositories.load_measurements import LoadMeasurementRepository
 
-
-@pytest.fixture
-async def api_client(
-    engine: AsyncEngine, test_database_url: str
-) -> AsyncIterator[httpx.AsyncClient]:
-    app = create_app(database_url=test_database_url)
-    async with (
-        LifespanManager(app) as manager,
-        httpx.AsyncClient(
-            transport=httpx.ASGITransport(app=manager.app), base_url="http://test"
-        ) as client,
-    ):
-        yield client
+# api_client fixture comes from tests/api/conftest.py
 
 
 async def _seed(session_factory: async_sessionmaker[AsyncSession]) -> None:
