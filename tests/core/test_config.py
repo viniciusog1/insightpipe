@@ -24,3 +24,13 @@ def test_settings_have_local_defaults(monkeypatch) -> None:  # type: ignore[no-u
 
     assert settings.database_url.startswith("postgresql+asyncpg://")
     assert settings.redis_url.startswith("redis://")
+
+
+def test_mlops_settings_have_defaults(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    monkeypatch.delenv("INSIGHTPIPE_PROMOTION_TOLERANCE", raising=False)
+    monkeypatch.delenv("INSIGHTPIPE_DRIFT_FACTOR", raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.promotion_tolerance == 0.10
+    assert settings.drift_factor == 1.5
