@@ -11,7 +11,7 @@ ONS open data (CKAN/S3) ──httpx──▶ Ingestion ──▶ Postgres ──
                                    (ARQ cron)                  [Fase 2]             [Fase 3]     [Fase 4]
 ```
 
-## Status: Fase 3 — prediction serving ✅
+## Status: Fase 4 — MLOps ✅
 
 - **Fase 1 — ingestion + storage** ✅: scheduled ARQ cron ingestion (idempotent chunked upsert absorbing ONS revisions), historical backfill (~190k hourly measurements), run auditing in `ingestion_runs`, status API (`/health`, `/ingestion/status`, `/ingestion/runs`).
 - **Fase 2 — training** ✅: leak-free feature engineering (recent + seasonal lags, past-only rolling stats, local-time calendar + BR holidays), one multi-output Ridge per subsystem predicting the full next-24h curve, temporal train/test split, versioned `.joblib` artifacts registered in `model_versions` (metrics, data window, SHA-256, active flag).
@@ -32,6 +32,7 @@ curl -X POST localhost:8000/predict -H 'content-type: application/json' -d '{"su
 #  "cached":false,"predictions":[{"timestamp":"2026-07-08T03:00:00Z","load_mwmed":36631.257}, ...]}
 ```
 
+- **Fase 4 — MLOps** ✅: weekly automated retraining with a **promotion gate** (candidate must beat the naive baseline and not regress vs the active model; manual override via `POST /models/{subsystem}/promote/{version}`), daily **continuous evaluation** (backtest of the active model against realized load, persisted in `model_evaluations`) with **drift detection** (realized MAE > 1.5× test MAE — already caught a real drift event in the S subsystem), model registry API (`GET /models`), and full observability: `/metrics` (Prometheus) + provisioned Grafana dashboard (predicted vs real curve, realized MAE, drift flags, latency, cache hit rate, data freshness).
 - **Quality gates**: pytest (unit + integration against real Postgres and Redis), ruff, mypy strict, GitHub Actions.
 
 ## Stack
@@ -41,7 +42,7 @@ Python 3.13 · uv · FastAPI · SQLAlchemy 2 (async) + asyncpg · Alembic · Pos
 ## Running locally
 
 ```bash
-docker compose up -d postgres redis
+docker compose up -d postgres redis prometheus grafana
 cp .env.example .env
 uv sync
 uv run alembic upgrade head
@@ -49,8 +50,10 @@ uv run python -m insightpipe.ingestion.backfill --from-year 2024   # real ONS da
 uv run python -m insightpipe.ml.train_cli --subsystem all          # train + register models
 uv run uvicorn insightpipe.api.app:app --reload                    # http://localhost:8000/docs
 curl -X POST localhost:8000/predict -H 'content-type: application/json' -d '{"subsystem":"SE"}'
-uv run arq insightpipe.worker.settings.WorkerSettings              # scheduled ingestion
+uv run arq insightpipe.worker.settings.WorkerSettings              # crons: ingest, retrain, evaluate
 ```
+
+Observability: Grafana at http://localhost:3001 (admin/admin, dashboard "InsightPipe — ML Observability"), Prometheus at http://localhost:9091. Ports 5433/6380/9091/3001 avoid clashes with other local stacks.
 
 Tests and gates:
 
@@ -68,10 +71,12 @@ src/insightpipe/
 ├── models/        # LoadMeasurement (unique subsystem+measured_at), IngestionRun
 ├── repositories/  # chunked bulk upsert, freshness query, run lifecycle
 ├── ingestion/     # ONSClient (CKAN discovery + CSV download) → parser → service
-├── ml/            # dataset, features, training CLI, Predictor (serving)
+├── ml/            # dataset, features, training, Predictor, retraining gate, evaluation
 ├── api/           # FastAPI app factory, routes, schemas, PredictionService
-└── worker/        # ARQ settings + daily cron task
+└── worker/        # ARQ settings + crons (ingest daily, retrain weekly, evaluate daily)
 ```
+
+Observability provisioning (Prometheus config, Grafana datasources + dashboard) lives in [observability/](observability/).
 
 Timestamps are published by ONS in naive Brasília time; the parser converts them to UTC at the boundary and everything downstream is timezone-aware.
 
@@ -79,7 +84,7 @@ Timestamps are published by ONS in naive Brasília time; the parser converts the
 
 - ~~**Fase 2** — feature engineering + offline training~~ ✅
 - ~~**Fase 3** — prediction serving (`POST /predict`)~~ ✅
-- **Fase 4** — async retraining, model registry, drift monitoring (Prometheus/Grafana)
+- ~~**Fase 4** — async retraining, model registry, drift monitoring (Prometheus/Grafana)~~ ✅
 - **Fase 5** — cloud deploy
 
 Design docs live in [docs/superpowers/specs/](docs/superpowers/specs/).

@@ -56,10 +56,11 @@ senão → fica registrado inativo; log warning com métricas.
   - `observability/prometheus.yml`
   - `observability/grafana/provisioning/datasources/` — Prometheus + PostgreSQL (leitura direta para curvas)
   - `observability/grafana/provisioning/dashboards/insightpipe.json` — painéis: curva prevista × real (SQL em `model_evaluations` + `load_measurements`), MAE realizado vs test_mae, freshness, latência/predições do /predict, versão ativa.
-- Portas: Prometheus 9090, Grafana 3000 (host).
+- Portas: *revisado durante a implementação* — Prometheus **9091**, Grafana **3001** no host (9090/3000 ocupadas pelo StockGuardian local; parametrizadas via `INSIGHTPIPE_PROMETHEUS_PORT`/`INSIGHTPIPE_GRAFANA_PORT`).
 
 ## Tratamento de erros
-- Retreino: falha em um subsistema não bloqueia os demais; run visível nos logs do worker; candidato ruim nunca promove sozinho.
+- Retreino: falha em um subsistema não bloqueia os demais; *revisado durante a implementação* — falhas viram `RetrainOutcome(promoted=False, reason="error: …", version=0)` no retorno (visíveis a consumidores, não só em log), e o worker loga resumo por run (promoted/held/failed). Candidato ruim nunca promove sozinho.
+- Worker: timezone pinado em UTC (`WorkerSettings.timezone`) — crons não dependem do TZ ambiente do host.
 - Avaliação: subsistema sem dia completo/histórico → pula com log info (sem gravar lixo).
 - Promoção manual de versão inexistente → 404; de versão já ativa → no-op idempotente (200).
 - /metrics nunca derruba a API: collector de banco captura exceção e omite gauges (scrape parcial).
