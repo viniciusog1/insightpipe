@@ -81,4 +81,9 @@ async def test_retrain_all_continues_after_failure() -> None:
         results = await retrain_all(AsyncMock(), subsystems=("N", "SE"))
 
     assert mock.await_count == 2
-    assert len(results) == 1  # failed one skipped, logged
+    assert len(results) == 2  # failure stays visible as an outcome
+    failed = results[0]
+    assert failed.subsystem == "N"
+    assert failed.promoted is False
+    assert failed.version == 0
+    assert failed.reason.startswith("error:")

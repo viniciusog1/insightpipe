@@ -99,6 +99,18 @@ async def retrain_all(
             results.append(
                 await retrain_subsystem(session_factory, subsystem, models_dir=models_dir)
             )
-        except Exception:
+        except Exception as exc:
             logger.exception("retraining failed for %s, continuing", subsystem)
+            # failures must stay visible to callers (worker metrics/exit codes),
+            # not just in logs — version=0 marks "no candidate produced"
+            results.append(
+                RetrainOutcome(
+                    subsystem=subsystem,
+                    version=0,
+                    promoted=False,
+                    reason=f"error: {exc!r}",
+                    mae=float("nan"),
+                    baseline_mae=float("nan"),
+                )
+            )
     return results
