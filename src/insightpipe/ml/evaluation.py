@@ -32,22 +32,28 @@ class EvalMetrics:
 
 
 def resolve_anchor(df: pd.DataFrame) -> pd.Timestamp | None:
-    """Anchor = last hour of D-1 where D is the most recent complete UTC day."""
+    """Anchor = last hour of D-1, where D is the most recent UTC day such that both
+    D (source of actuals) and D-1 (source of the naive baseline) are complete."""
     series = df["load_mwmed"]
-    if series.dropna().empty:
+    valid = series.dropna().index
+    if valid.empty:
         return None
-    last = cast(pd.Timestamp, series.dropna().index.max())
-    day = last.normalize()  # start of the day containing the last data point
-    for _ in range(7):  # look back at most a week for a complete day
+    day = cast(pd.Timestamp, valid.max()).normalize()  # day containing the last data point
+    for _ in range(7):  # look back at most a week for a complete day pair
         day_hours = pd.date_range(day, periods=24, freq="h", tz="UTC")
-        if day_hours.isin(series.dropna().index).all():
+        prev_hours = day_hours - pd.Timedelta(hours=24)
+        if day_hours.isin(valid).all() and prev_hours.isin(valid).all():
             return day - pd.Timedelta(hours=1)  # last hour of D-1
         day = day - pd.Timedelta(days=1)
     return None
 
 
 def evaluate_anchor(df: pd.DataFrame, pipeline: Any, anchor: pd.Timestamp) -> EvalMetrics:
-    """Predict D (24h after anchor) using data up to anchor; compare with actuals."""
+    """Predict D (24h after anchor) using data up to anchor; compare with actuals.
+
+    Callers should obtain `anchor` via resolve_anchor, which guarantees both the
+    target day D (actuals) and the previous day D-1 (naive baseline) are complete.
+    """
     history = df.loc[:anchor]
     x = build_features(history)
     if x.empty or x.index[-1] != anchor:
