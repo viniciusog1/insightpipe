@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -49,3 +50,18 @@ class PredictResponse(BaseModel):
     generated_at: datetime
     cached: bool
     predictions: list[PredictionPoint]
+
+
+class ModelVersionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    subsystem: str
+    version: int
+    trained_at: datetime
+    data_start: datetime
+    data_end: datetime
+    test_mae: Decimal
+    test_rmse: Decimal
+    test_mape: Decimal
+    baseline_mae: Decimal
+    is_active: bool

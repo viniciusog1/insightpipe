@@ -6,12 +6,18 @@ from insightpipe.api.schemas import (
     HealthResponse,
     IngestionRunOut,
     IngestionStatusResponse,
+    ModelVersionOut,
     PredictRequest,
     PredictResponse,
+    Subsystem,
 )
 from insightpipe.ml.predictor import ModelNotAvailableError, NoDataError
 from insightpipe.repositories.ingestion_runs import IngestionRunRepository
 from insightpipe.repositories.load_measurements import LoadMeasurementRepository
+from insightpipe.repositories.model_versions import (
+    ModelVersionNotFoundError,
+    ModelVersionRepository,
+)
 
 router = APIRouter()
 
@@ -46,3 +52,23 @@ async def predict(body: PredictRequest, service: PredictionServiceDep) -> Predic
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except NoDataError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/models")
+async def list_models(
+    session: SessionDep,
+    subsystem: Subsystem | None = Query(default=None),  # noqa: B008 (Literal, ruff quirk)
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[ModelVersionOut]:
+    versions = await ModelVersionRepository(session).list_versions(subsystem, limit=limit)
+    return [ModelVersionOut.model_validate(v) for v in versions]
+
+
+@router.post("/models/{subsystem}/promote/{version}")
+async def promote_model(subsystem: Subsystem, version: int, session: SessionDep) -> ModelVersionOut:
+    try:
+        promoted = await ModelVersionRepository(session).promote(subsystem, version)
+        await session.commit()
+    except ModelVersionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return ModelVersionOut.model_validate(promoted)
