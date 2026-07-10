@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: insightpipe-api
+    static_configs:
+      # API runs on the host during local dev (uvicorn :8000)
+      - targets: ["host.docker.internal:8000"]

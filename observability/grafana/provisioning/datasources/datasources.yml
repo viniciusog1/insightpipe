@@ -1,0 +1,18 @@
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: insightpipe-prom
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+  - name: InsightPipe Postgres
+    uid: insightpipe-pg
+    type: postgres
+    url: postgres:5432
+    database: insightpipe
+    user: insightpipe
+    secureJsonData:
+      password: insightpipe
+    jsonData:
+      sslmode: disable
