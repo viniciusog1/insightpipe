@@ -1,4 +1,7 @@
-from fastapi import APIRouter, HTTPException, Query
+import logging
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, HTTPException, Query, Request, Response
 from sqlalchemy import text
 
 from insightpipe.api.deps import PredictionServiceDep, SessionDep
@@ -11,13 +14,18 @@ from insightpipe.api.schemas import (
     PredictResponse,
     Subsystem,
 )
+from insightpipe.core.metrics import AppMetrics
 from insightpipe.ml.predictor import ModelNotAvailableError, NoDataError
+from insightpipe.ml.retraining import SUBSYSTEMS
 from insightpipe.repositories.ingestion_runs import IngestionRunRepository
 from insightpipe.repositories.load_measurements import LoadMeasurementRepository
+from insightpipe.repositories.model_evaluations import ModelEvaluationRepository
 from insightpipe.repositories.model_versions import (
     ModelVersionNotFoundError,
     ModelVersionRepository,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -72,3 +80,28 @@ async def promote_model(subsystem: Subsystem, version: int, session: SessionDep)
     except ModelVersionNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return ModelVersionOut.model_validate(promoted)
+
+
+@router.get("/metrics")
+async def metrics(request: Request, session: SessionDep) -> Response:
+    m: AppMetrics = request.app.state.metrics
+    try:
+        freshness = await LoadMeasurementRepository(session).latest_measured_at()
+        now = datetime.now(UTC)
+        for subsystem, latest in freshness.items():
+            m.data_freshness_hours.labels(subsystem=subsystem).set(
+                (now - latest).total_seconds() / 3600
+            )
+        versions_repo = ModelVersionRepository(session)
+        evals_repo = ModelEvaluationRepository(session)
+        for subsystem in SUBSYSTEMS:
+            active = await versions_repo.latest_active(subsystem)
+            if active is not None:
+                m.model_active_version.labels(subsystem=subsystem).set(active.version)
+            evaluation = await evals_repo.latest(subsystem)
+            if evaluation is not None:
+                m.model_realized_mae.labels(subsystem=subsystem).set(float(evaluation.mae))
+                m.model_drift.labels(subsystem=subsystem).set(1.0 if evaluation.is_drift else 0.0)
+    except Exception:
+        logger.warning("metrics DB gauges unavailable", exc_info=True)
+    return Response(content=m.render(), media_type="text/plain; version=0.0.4")

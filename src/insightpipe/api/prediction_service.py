@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from insightpipe.api.schemas import PredictionPoint, PredictResponse
 from insightpipe.core.cache import PredictionCache
+from insightpipe.core.metrics import AppMetrics
 from insightpipe.ml.predictor import NoDataError, Predictor
 from insightpipe.repositories.load_measurements import LoadMeasurementRepository
 
@@ -16,10 +17,12 @@ class PredictionService:
         predictor: Predictor,
         cache: PredictionCache,
         session_factory: async_sessionmaker[AsyncSession],
+        metrics: AppMetrics,
     ) -> None:
         self._predictor = predictor
         self._cache = cache
         self._session_factory = session_factory
+        self._metrics = metrics
 
     async def predict(self, subsystem: str) -> PredictResponse:
         """Raises ModelNotAvailableError / NoDataError; route maps them to HTTP."""
@@ -33,6 +36,7 @@ class PredictionService:
 
         key = f"pred:{subsystem}:v{version}:{latest.isoformat()}"
         if (hit := await self._cache.get(key)) is not None:
+            self._metrics.predictions.labels(subsystem=subsystem, cache="hit").inc()
             return PredictResponse.model_validate(hit).model_copy(update={"cached": True})
 
         result = await self._predictor.predict_with(subsystem, version=version, pipeline=pipeline)
@@ -54,4 +58,5 @@ class PredictionService:
             ],
         )
         await self._cache.set(key, response.model_dump(mode="json"))
+        self._metrics.predictions.labels(subsystem=subsystem, cache="miss").inc()
         return response
